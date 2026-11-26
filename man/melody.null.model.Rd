@@ -16,7 +16,22 @@ melody.null.model(
 \arguments{
 \item{feature.counts}{A named list of sample-by-feature matrices of nonnegative sequencing read counts, with one matrix per study. The list names must be the study identifiers; matrix row names and column names must be sample and microbial-feature identifiers, respectively. Row sums are used as sequencing-depth measures. The counts should not be converted to proportions or normalized. Missing values are not allowed.}
 
-\item{...}{See function melody.}
+\item{covariate.adjust}{A list of data frames for covariates that will be adjusted for in the model. Each element of the list pertains to one study,
+and the name of each element must be the study ID. In a data frame of a given study, each row is a sample, and each column is a covariate to be adjusted and can only be a factor or numeric vector.
+The set of covariates can be different among studies. In a given study, the order of samples should be matched with the order in "feature.counts". No missing value is allowed.
+Default is NULL (not adjusting for any covariates)}
+
+\item{depth.filter}{A cutoff value to remove samples with sequencing depth less than or equal to the cutoff. Default is 0.}
+
+\item{prev.filter}{A cutoff value to remove microbial features with prevalence (proportion of nonzero observations)
+less than or equal to the cutoff. This cutoff is applied to each study. So, a feature could be removed in a subset of the studies. The cutoff value must be in the range of 0-1. Default is 0.1.}
+
+\item{ref}{A feature ID or a vector of feature IDs. If a feature ID is provided, this microbial feature will be used as the reference in all studies when generating summary statistics.
+If a vector of feature IDs is provided, each feature in the vector will be the reference for a study. Therefore, the length of the vector should be equal to the number of studies and have study IDs as names.
+Default is NULL (the function will automatically pick reference for each study).}
+
+\item{parallel.core}{The number of cores to be concurrently used for generating summary statistics.
+It's an integer between 1 and cl - 1 (cl is the total core number). Default is cl - 1.}
 }
 \value{
 Returns a list with each component for a study. The component includes the following elements.

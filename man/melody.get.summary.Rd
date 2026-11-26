@@ -15,8 +15,19 @@ melody.get.summary(
 \arguments{
 \item{null.obj}{The output of function "melody.null.model".}
 
-\item{...}{See function melody. In covariate.interest and cluster,
-the order of samples should be matched with the order in feature.counts used in the "melody.null.model" function.}
+\item{covariate.interest}{A list of matrices for single or multiple covariates of interest. Each element of the list pertains to one study, and the name of each element must be
+the study ID. In a matrix of a given study, each row is a sample, and each column is a covariate of interest and can only be a numeric vector.
+The set of covariates can be different among studies. In a given study, the order of samples should be matched with the order in "feature.counts". No missing value is allowed.}
+
+\item{cluster}{A list of vectors of variable that define the sample cluster for studies with correlated samples. Each element of the list pertains to one study with correlated samples,
+and the name of each element must be the study ID. The order of samples should be matched with the order in "feature.counts" in the corresponding study.
+For example, the values of this variable are subject IDs if each subject has multiple correlated samples
+(e.g., measured in a longitudinal study). Default is NULL (all samples in all studies are independent, so no need to provide this input.).}
+
+\item{parallel.core}{The number of cores to be concurrently used for generating summary statistics.
+It's an integer between 1 and cl - 1 (cl is the total core number). Default is cl - 1.}
+
+\item{verbose}{Whether to print verbose information. Default is FALSE. (see details in Value)}
 }
 \value{
 Returns a list with each component for a study. The component includes the following elements.
@@ -32,6 +43,10 @@ and the column names are the covariates of interest IDs.}
 This function directly takes the output object from the "melody.null.model" function and
 constructs summary statistics for covariates of interest in each study.
 The output can be directly used by the function "melody.meta.summary" to perform meta-analysis.
+}
+\details{
+In covariate.interest and cluster,
+the order of samples should be matched with the order in feature.counts used in the "melody.null.model" function.
 }
 \examples{
 \donttest{

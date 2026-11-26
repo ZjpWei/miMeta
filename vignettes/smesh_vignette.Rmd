@@ -364,8 +364,11 @@ data.frame(
 With `G = NULL`, the number of clusters is chosen by the minimum
 generalized information criterion (GIC): every candidate `G` from 1 to
 `round(2L/3)`, for `L` contexts, is fitted, and the one with the smallest
-GIC is kept. The search path shows the GIC at each candidate `G` and which
-one was selected; `gic` is the GIC of the reported model.
+GIC is kept. The GIC carries a parsimony margin of 1% per cluster: it is
+the loss plus the complexity penalty, divided by `0.99^(G - 1)`, so one
+more cluster is kept only when it lowers the criterion by more than 1%.
+The search path shows the GIC at each candidate `G` and which one was
+selected; `gic` is the GIC of the reported model.
 
 ```{r echo=TRUE}
 smesh.model$diagnostics$gic_path
@@ -388,9 +391,13 @@ round(smesh.model$posterior_membership, 3)
 
 SMESH uses multiple random starts to reduce sensitivity to local optima;
 `nstart` sets how many (20 by default). At each candidate number of
-clusters and support size, the reported fit is the converged start with
-the smallest GIC. The diagnostics record how many starts converged and
-which one was retained. They describe the optimization on these data and
+clusters, the starts are run at the support sizes visited by a
+golden-section search. Every clustering reached by the converged starts
+is then refitted, with its assignment held fixed, at every support size
+of the range, and the reported fit is the clustering and support size
+with the smallest GIC. The diagnostics record how many starts converged,
+which one reached the reported clustering, and every clustering that was
+compared (`candidates`). They describe the optimization on these data and
 should not be interpreted as robustness to changes in the observed data.
 
 ```{r echo=TRUE}

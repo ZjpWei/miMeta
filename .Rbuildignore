@@ -5,3 +5,5 @@
 ^.*\.tar\.gz$
 ^Rplots\.pdf$
 ^.*\.Rcheck$
+^\.github$
+^vignettes/\.build\.timestamp$

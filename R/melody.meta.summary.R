@@ -4,7 +4,7 @@
 #' function and combines the summary statistics across studies for selecting microbial signatures associated with each covariate of interest.
 #'
 #' @param summary.stats The output of function "melody.get.summary".
-#' @param ... See function melody.
+#' @inheritParams melody
 #'
 #' @return Same output as the function "melody".
 #'
@@ -15,6 +15,8 @@
 #' @import dplyr
 #' @import UpSetR
 #' @import ggplot2
+#' @importFrom stats quantile
+#' @importFrom utils setTxtProgressBar txtProgressBar
 #' @export
 #'
 #' @examples
@@ -235,3 +237,6 @@ melody.meta.summary <- function(summary.stats,
   }
   return(output.result)
 }
+
+## Column names used inside dplyr and ggplot2 calls in melody.meta.summary().
+utils::globalVariables(c("coef", "taxa"))

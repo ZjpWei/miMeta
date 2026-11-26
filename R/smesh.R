@@ -48,15 +48,17 @@
 #' minimum generalized information criterion (GIC): for each candidate G from 1 to
 #' \eqn{\min(L - 1, \mathrm{round}(2L/3))}, where \eqn{L} is the number of contexts, the sparse
 #' association model is first selected with \code{support.ic}, and the G whose selected model has
-#' the minimum GIC is kept, with ties resolved in favor of the smaller G. If a number is supplied,
-#' that G is fitted directly; it must be smaller than the number of contexts.
+#' the minimum GIC is kept, with ties resolved in favor of the smaller G. The GIC carries a
+#' parsimony margin of 1\% per cluster, so an additional cluster is kept only when it lowers the
+#' criterion by more than 1\%; see the Details of \code{\link{smesh.summary}}. If a number is
+#' supplied, that G is fitted directly; it must be smaller than the number of contexts.
 #' @param support.ic The information criterion used to select the sparse association model, that
 #' is, which cluster-level coefficients are nonzero, conditional on a candidate G. Available options
 #' are "BIC", "HBIC", "KBIC" and "EBIC". Default is "BIC". Selection of G is performed by the outer
 #' GIC procedure described under \code{G}; the penalty in that GIC is also computed with
 #' \code{support.ic}.
 #' @param tol Convergence tolerance for the mixture fit. Default is 1e-3.
-#' @param NMAX The maximum number of iterations in the mixture fit. Default is 20.
+#' @param NMAX The maximum number of iterations in the mixture fit. Default is 30.
 #' @param nstart The number of random initializations of the context clustering. Default is 20.
 #' SMESH uses multiple random starts to reduce sensitivity to local optima; see the Details of
 #' \code{\link{smesh.summary}}.
@@ -117,17 +119,22 @@
 #'   The generalized information criterion for the reported SMESH fit. When
 #'   \code{G} is supplied by the user, this is the GIC for that fitted cluster
 #'   resolution. When \code{G = NULL}, it is the GIC associated with the
-#'   selected number of clusters.
+#'   selected number of clusters. The value includes the parsimony margin for
+#'   the number of clusters,
+#'   \eqn{(\mathrm{loss} + \mathrm{penalty}) / 0.99^{G - 1}}{(loss + penalty) / 0.99^(G - 1)};
+#'   see the Details of \code{\link{smesh.summary}}.
 #'   }
 #'
 #'   \item{\code{diagnostics}}{
 #'   A named list of computational diagnostics for model fitting and
 #'   cluster-number selection. The restart entries refer to the selected
-#'   number of clusters and support size:
+#'   number of clusters and to the last support size in the search at which a
+#'   random start reached the reported clustering:
 #'   \describe{
 #'     \item{\code{restart_gic}}{
 #'     The generalized information criterion (GIC) reached by each random
-#'     start at the end of its EM run.
+#'     start at the end of its EM run. The reported \code{gic} comes from the
+#'     final fit of the selected clustering, so it can differ from these values.
 #'     }
 #'     \item{\code{restart_convergence}}{
 #'     A logical vector indicating, for each random start, whether the
@@ -135,14 +142,50 @@
 #'     iterations.
 #'     }
 #'     \item{\code{selected_restart}}{
-#'     The index of the random start retained for the reported fit: the
-#'     converged start with the smallest GIC. If no start converged, the start
-#'     with the smallest GIC is retained, with a warning.
+#'     The index of a random start that reached the reported clustering: the
+#'     converged one with the smallest GIC among those starts. If no start
+#'     converged at a support size, its starts are all considered, with a
+#'     warning.
+#'     }
+#'     \item{\code{s_range}, \code{s_selected}}{
+#'     The range of support sizes (numbers of nonzero coefficients) compared
+#'     in Stage 1, and the support size selected.
+#'     }
+#'     \item{\code{n_clusterings}}{
+#'     The number of distinct clusterings, reached by converged starts,
+#'     that were compared at the end of Stage 1.
+#'     }
+#'     \item{\code{candidates}}{
+#'     A list describing every clustering compared, best first: \code{gic},
+#'     its smallest GIC over the support sizes; \code{s}, the support size
+#'     reaching it; \code{clusters}, a context-by-candidate matrix of cluster
+#'     labels; and \code{gic_by_s}, a candidate-by-support-size matrix of the
+#'     GIC around the selected support size. The first candidate is the
+#'     reported clustering.
+#'     }
+#'     \item{\code{starts}}{
+#'     A data frame with one row per random start at each support size the
+#'     search visited: the support size \code{s}, the index of the
+#'     \code{start}, its \code{gic} at the end of its EM run, whether it
+#'     \code{converged}, and the clustering it reached (\code{clusters},
+#'     the cluster labels of the contexts in their input order).
+#'     }
+#'     \item{\code{s_range_stage2}, \code{s_selected_stage2}}{
+#'     With more than two clusters, the range of support sizes compared in
+#'     Stage 2 and the support size selected; \code{NULL} otherwise.
+#'     }
+#'     \item{\code{solver}}{
+#'     The fixed settings of the solver that produced the fit: its
+#'     \code{version}, the swap size of the abess search (\code{abess_cmax}),
+#'     whether fits with a fixed assignment were solved exactly
+#'     (\code{exact_refine}, and \code{exact_stage2} for Stage 2), and the
+#'     parsimony margin per cluster in the GIC (\code{g_margin}).
 #'     }
 #'     \item{\code{gic_path}}{
 #'     When \code{G} is selected automatically, a data frame containing the
-#'     candidate values of \code{G} that were fitted, their GIC values, and an
-#'     indicator of the selected model. \code{NULL} when \code{G} is supplied.
+#'     candidate values of \code{G} that were fitted, their GIC values
+#'     (including the parsimony margin), and an indicator of the selected
+#'     model. \code{NULL} when \code{G} is supplied.
 #'     }
 #'   }
 #'   These quantities assess computational behavior across initializations of
@@ -214,7 +257,7 @@ smesh <- function(feature.counts,
                   G = NULL,
                   support.ic = c("BIC", "HBIC", "KBIC", "EBIC"),
                   tol = 1e-3,
-                  NMAX = 20,
+                  NMAX = 30,
                   nstart = 20,
                   verbose = FALSE
 ) {

@@ -5,7 +5,9 @@
 #' The output can be directly used by the function "melody.meta.summary" to perform meta-analysis.
 #'
 #' @param null.obj The output of function "melody.null.model".
-#' @param ... See function melody. In covariate.interest and cluster,
+#' @inheritParams melody
+#'
+#' @details In covariate.interest and cluster,
 #' the order of samples should be matched with the order in feature.counts used in the "melody.null.model" function.
 #'
 #' @return Returns a list with each component for a study. The component includes the following elements.

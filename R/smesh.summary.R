@@ -34,11 +34,28 @@
 #' Stage 2 design matrix. By default, it stops if the estimated working memory exceeds 8 GB. The
 #' limit can be changed, for example, with \code{options(miMeta.max.stage2.gb = 16)}.
 #'
-#' Conditional on each candidate \eqn{G}, the sparse support size is selected using the
-#' information criterion specified by \code{support.ic}. When \code{G = NULL}, the candidate
-#' \eqn{G} with the smallest Stage 1 GIC is retained. SMESH uses multiple random starts and
-#' reports the converged fit with the smallest GIC. The restart information stored in
-#' \code{diagnostics} describes computational behavior across initializations.
+#' Conditional on each candidate \eqn{G}, the sparse support size, that is, the number of nonzero
+#' coefficients, is selected using the information criterion specified by \code{support.ic}. SMESH
+#' runs multiple random starts of an EM algorithm at the support sizes visited by a golden-section
+#' search. Every distinct clustering reached by the converged starts is then refitted with its
+#' assignment held fixed, at every support size from zero to the top of the search range, and the
+#' clustering and support size with the smallest GIC are reported. Because each context supplies
+#' one standard error per feature, the weighted least-squares loss of such a fit is a sum over
+#' features, so these fits are solved exactly: the best set of coefficients is found feature by
+#' feature and a dynamic program allocates the support size across features. With \eqn{G > 2},
+#' Stage 2 selects the sharing patterns in the same way, at every support size up to the one
+#' selected in Stage 1; this is exact for \eqn{G \le 4} and uses the abess path for larger
+#' \eqn{G}.
+#'
+#' The GIC of a fit with \eqn{G} clusters carries a parsimony margin for the number of clusters,
+#' \deqn{\mathrm{GIC}(G) = (\mathrm{loss} + \mathrm{complexity\ penalty}) / 0.99^{G - 1}.}{GIC(G) = (loss + complexity penalty) / 0.99^(G - 1).}
+#' When \code{G = NULL}, the candidate \eqn{G} with the smallest GIC is retained, so a model with
+#' one more cluster is preferred only if it lowers the unadjusted criterion by more than 1\%. For a
+#' given \eqn{G} the margin is a constant factor: it changes neither the clustering nor the support
+#' size nor the effects of that fit. Every GIC the function reports is on this scale.
+#'
+#' The restart information stored in \code{diagnostics} describes computational behavior across
+#' initializations.
 #'
 #' @seealso \code{\link{smesh}},
 #' \code{\link{signature_table}},
@@ -91,7 +108,7 @@ smesh.summary <- function(summary.stats,
                           G = NULL,
                           support.ic = c("BIC", "HBIC", "KBIC", "EBIC"),
                           tol = 1e-3,
-                          NMAX = 20,
+                          NMAX = 30,
                           nstart = 20,
                           verbose = FALSE) {
 
@@ -189,7 +206,8 @@ smesh.summary <- function(summary.stats,
     }
 
     ## ---- cluster learning, over the grid ------------------------------------
-    ## Every candidate G is fitted, and the one with the minimum GIC is kept,
+    ## Every candidate G is fitted, and the one with the minimum GIC is kept
+    ## (the GIC includes the 1% per cluster margin, see gic_value()),
     ## with ties resolved in favor of the smaller G.  With an explicit G the
     ## grid has one element and the loop simply fits it.
     fits <- list()
@@ -332,6 +350,20 @@ smesh.summary <- function(summary.stats,
         restart_gic         = model0$restart_gic,
         restart_convergence = model0$restart_converged,
         selected_restart    = model0$selected_restart,
+        s_range             = model0$s_range,
+        s_selected          = model0$s_start,
+        n_clusterings       = model0$n_clusterings,
+        candidates          = model0$candidates,
+        starts              = model0$starts,
+        s_range_stage2      = if (G0 > 2) model_stage2$s_range else NULL,
+        s_selected_stage2   = if (G0 > 2) model_stage2$s.lambda else NULL,
+        solver = list(version       = SMESH_FUNCTIONS_VERSION,
+                      abess_cmax    = ABESS_CMAX,
+                      exact_refine  = EXACT_REFINE,
+                      exact_stage2  = G0 > 2 && EXACT_REFINE && G0 <= EXACT_STAGE2_MAX_G,
+                      theta_rescale = THETA_RESCALE,
+                      ## the GIC is (loss + penalty) / (1 - g_margin)^(G - 1)
+                      g_margin      = 0.01),
         gic_path = if (is.null(G)) transform(gic.path, selected = G == G0) else NULL
       )
     )

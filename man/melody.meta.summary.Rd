@@ -19,7 +19,26 @@ melody.meta.summary(
 \arguments{
 \item{summary.stats}{The output of function "melody.get.summary".}
 
-\item{...}{See function melody.}
+\item{tune.path}{Method to choose the optimal subset size in the best subset selection. If tune.path is "sequence",
+we solve the best subset selection problem for each size in "tune size sequence". If tune.path is "gsection",
+we solve the best subset selection problem with the size ranged in tune.size.range, where the considered size
+sequence within the range is determined by golden section search. Default is "gsection".}
+
+\item{tune.size.sequence}{An integer vector containing the subset sizes to be considered. Only used when tune.path is "sequence".
+Default is 0:round(K/2), where K is number of microbial features.}
+
+\item{tune.size.range}{An integer vector with two elements that define the range of the size. Default is c(0, K/2)}
+
+\item{tune.type}{Type of information criterion for choosing the best subset size. Available options are "BIC", "HBIC", "KBIC" and "EBIC".
+Default is "BIC".}
+
+\item{output.best.one}{Whether only output the best model. Default is TRUE.}
+
+\item{tol}{Convergence tolerance in the search for the best delta tuning parameters. Default is 1e-3.}
+
+\item{NMAX}{The maximum number of iterations in the search for the best delta tuning parameters. Default is 20.}
+
+\item{verbose}{Whether to print verbose information. Default is FALSE. (see details in Value)}
 }
 \value{
 Same output as the function "melody".

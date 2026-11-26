@@ -97,6 +97,19 @@ byabess_AA <- function(summary.stat.study,
   }
   Y.enlarge <- Y.enlarge.1 + Y.enlarge.2 * ref.shift
 
+  #=== Keep the caller's random number stream ===#
+  # abess() calls set.seed(seed) on entry and set.seed(NULL) on exit, which
+  # reseeds R's generator from the clock. Restore the caller's state on exit so
+  # the runif() draws of the delta search follow the user's set.seed().
+  if(exists(".Random.seed", envir = globalenv(), inherits = FALSE)){
+    old.seed <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
+    on.exit(assign(".Random.seed", old.seed, envir = globalenv()), add = TRUE)
+  }else{
+    on.exit(if(exists(".Random.seed", envir = globalenv(), inherits = FALSE)){
+      rm(".Random.seed", envir = globalenv())
+    }, add = TRUE)
+  }
+
   #=== Abess model ===#
   result <- abess(x = X.enlarge,
                   y = Y.enlarge,

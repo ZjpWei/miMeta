@@ -6,7 +6,7 @@
 #' for covariates of interest in each study.
 #'
 #' @param feature.counts A named list of sample-by-feature matrices of nonnegative sequencing read counts, with one matrix per study. The list names must be the study identifiers; matrix row names and column names must be sample and microbial-feature identifiers, respectively. Row sums are used as sequencing-depth measures. The counts should not be converted to proportions or normalized. Missing values are not allowed.
-#' @param ... See function melody.
+#' @inheritParams melody
 #'
 #' @return Returns a list with each component for a study. The component includes the following elements.
 #' \item{ref}{Reference feature ID for the study.}
@@ -22,6 +22,7 @@
 #'
 #' @import doParallel parallel foreach
 #' @importFrom brglm2 brglmFit
+#' @importFrom stats binomial cor formula glm model.matrix sd
 #' @export
 #'
 #' @examples
@@ -283,10 +284,10 @@ melody.null.model <- function(feature.counts,
           ## Try brglmFit model
           if(ncol(X.sub) == 2){
             input.data.tmp = list(Y=tmp[idx.subj,])
-            glm.out.tmp =  glm(Y ~ 1, data = input.data.tmp, family = binomial(logit), method = brglm2::brglmFit, type = "AS_mean")
+            glm.out.tmp =  glm(Y ~ 1, data = input.data.tmp, family = binomial(link = "logit"), method = brglm2::brglmFit, type = "AS_mean")
           }else{
             input.data.tmp = list(Y=tmp[idx.subj,], X = X.sub[idx.subj, keep.covariate])
-            glm.out.tmp =  glm(Y ~ X, data = input.data.tmp, family = binomial(logit), method = brglm2::brglmFit, type = "AS_mean")
+            glm.out.tmp =  glm(Y ~ X, data = input.data.tmp, family = binomial(link = "logit"), method = brglm2::brglmFit, type = "AS_mean")
           }
           if(glm.out.tmp$converged & max(abs(glm.out.tmp$coefficients)) < 100){
             names(glm.out.tmp$coefficients) <- paste0(":", names(glm.out.tmp$coefficients))
@@ -413,10 +414,10 @@ melody.null.model <- function(feature.counts,
           ## Try brglmFit model
           if(ncol(X.sub) == 2){
             input.data.tmp = list(Y=tmp[idx.subj,])
-            glm.out.tmp =  glm(Y ~ 1, data = input.data.tmp, family = binomial(logit), method = brglm2::brglmFit, type = "AS_mean")
+            glm.out.tmp =  glm(Y ~ 1, data = input.data.tmp, family = binomial(link = "logit"), method = brglm2::brglmFit, type = "AS_mean")
           }else{
             input.data.tmp = list(Y=tmp[idx.subj,], X = X.sub[idx.subj, keep.covariate])
-            glm.out.tmp =  glm(Y ~ X, data = input.data.tmp, family = binomial(logit), method = brglm2::brglmFit, type = "AS_mean")
+            glm.out.tmp =  glm(Y ~ X, data = input.data.tmp, family = binomial(link = "logit"), method = brglm2::brglmFit, type = "AS_mean")
           }
           if(glm.out.tmp$converged & max(abs(glm.out.tmp$coefficients)) < 100){
             names(glm.out.tmp$coefficients) <- paste0(":", names(glm.out.tmp$coefficients))
