@@ -5,53 +5,28 @@
 #  How a fit is computed
 #    Stage 1, for one number of clusters G: random starts of an EM algorithm
 #      whose sparse M step is solved by abess, at the support sizes visited by a
-#      golden-section search.  Every distinct clustering that converged starts
-#      reached is then refitted with its assignment held fixed, at every support
-#      size of the range, and the clustering and support size with the smallest
-#      GIC are kept.
-#    Stage 2, for G > 2: with the clustering fixed, the sharing patterns are
+#      golden-section search.  Every distinct clustering with G nonempty
+#      clusters that converged starts reached is then refitted with its
+#      assignment held fixed, at every support size of the range, and the
+#      clustering and support size with the smallest GIC are kept.
+#    Stage 2: with the clustering fixed, the sharing patterns are
 #      selected over all 2^G - 1 cluster subsets, at every support size up to
 #      the one Stage 1 selected.
-#    Fits with the assignment held fixed are solved exactly when every context's
-#      covariance is diagonal, which is always the case for smesh.summary():
-#      the weighted least-squares loss is then a sum over features, so the best
-#      set of atoms is found feature by feature and a dynamic program allocates
-#      the support size across features.
-#    The GIC carries a parsimony margin for the number of clusters,
-#      GIC(G) = (loss + complexity penalty) / (1 - 0.01)^(G - 1),
-#      see gic_value().
+#    Fits with the assignment held fixed are solved exactly: with one standard
+#      error per feature the weighted least-squares loss is a sum over features,
+#      so the best set of atoms is found feature by feature and a dynamic
+#      program allocates the support size across features.  Stage 2 with
+#      G > EXACT_STAGE2_MAX_G uses abess over the whole support path instead.
+#    GIC = weighted least-squares loss + complexity penalty, see gic_value().
 # =============================================================================
 
-# =============================================================================
-#  Solver settings
-# =============================================================================
-#  Fixed settings of the solver, not arguments.  smesh.summary() records them in
-#  `diagnostics$solver` of every fit.
-
-## Version of the solver, recorded in `diagnostics$solver$version`.
-SMESH_FUNCTIONS_VERSION <- "v6"
-
-## Swap size of the abess splicing search (abess default: 2).  10 halves the
-## distance to the exact best subset at no extra time; larger values did not help.
+## Swap size of the abess splicing search.
 ABESS_CMAX <- 10
 
-## TRUE: fits made with the cluster assignment held fixed are solved exactly.
-## FALSE: they are solved by one abess call over the whole support path.
-EXACT_REFINE <- TRUE
-
-## The exact Stage 2 enumerates sets of sharing patterns per feature, which grows
-## quickly with G (1,940 sets at G = 4, about 200,000 at G = 5).  Above this G the
-## Stage 2 patterns are selected by abess over the whole path instead.
+## Largest G for which Stage 2 is solved exactly.  The number of candidate sets
+## of sharing patterns per feature grows quickly with G (1,940 at G = 4, about
+## 200,000 at G = 5), so larger G use abess over the whole support path.
 EXACT_STAGE2_MAX_G <- 4
-
-## Inside the EM iterations the cluster effects passed to the E step are B %*% D
-## with the UNSCALED atoms, although abess fitted B on atoms divided by
-## sqrt(cluster mass); the cluster-specific part of each effect therefore reaches
-## the E step multiplied by sqrt(pi_g).  FALSE keeps that E step.  TRUE passes
-## the effects abess actually fitted (B %*% scaled D), which changes the
-## clusterings the random starts reach.  The reported effects are not affected
-## either way: they come from the unpenalized refit.
-THETA_RESCALE <- FALSE
 
 ## Share of the support range, on each side of the selected support size, whose
 ## GIC is kept per candidate clustering in diagnostics$candidates$gic_by_s.
@@ -112,9 +87,8 @@ get_lasso_pre <- function(summary.stat.study,
   }
   Y.enlarge <- unlist(Y_list)
 
-  ## Number of coefficients in the enlarged design, i.e. ncol(D %x% A_l).
-  ## byabess_cluster rebuilds that design itself (with weight-scaled atoms), so only
-  ## the count is needed here - it sets the upper end of the sparsity search.
+  ## Number of coefficients in the enlarged design, ncol(D %x% A_l); it sets the
+  ## upper end of the support-size search.
   n.coef <- ncol(D_sparse) * mu.len
 
   lasso.mat <- list(Y.enlarge = Y.enlarge,
@@ -136,13 +110,9 @@ get_lasso_pre <- function(summary.stat.study,
 #  Sparse M step: abess
 # =============================================================================
 
-## The GIC of a fit with G clusters: loss plus complexity penalty, divided by
-## 0.99^(G - 1).  The divisor is a parsimony margin of 1% per cluster.  For two
-## fits that differ by one cluster, the larger model has the smaller GIC exactly
-## when it lowers (loss + penalty) by more than 1%.  For fits with the same G the
-## divisor is the same, so it changes no comparison between them.
-gic_value <- function(q_loss, ic, G){
-  (q_loss + ic) / (1 - 0.01)^(G - 1)
+## GIC of a fit: weighted least-squares loss plus complexity penalty.
+gic_value <- function(q_loss, ic){
+  q_loss + ic
 }
 
 ## Complexity penalty of the GIC for `df` nonzero coefficients out of `n.par`.
@@ -170,13 +140,12 @@ smesh_design <- function(summary.stat.study, D_mat, w_lg, lasso.mat){
   W_hat <- unlist(W_vec)
 
   X_list <- list()
-  ## Each atom is scaled by the sqrt of the posterior mass of the clusters it
-  ## spans.  DO NOT drop the 1e-5: if a cluster empties during EM its mass is
-  ## exactly 0, and an unguarded division puts Inf into the design.
-  atom.mass <- sqrt(sapply(1:nrow(D_mat), function(d){
+  ## Each atom is divided by the square root of the posterior mass of the
+  ## clusters it spans; the 1e-5 keeps the scale finite for a cluster with no mass.
+  atom.scale <- sqrt(sapply(1:nrow(D_mat), function(d){
     sum(colMeans(w_lg[, D_mat[d, ] == 1, drop = FALSE]))
-  }))
-  D_scaled <- D_mat / (atom.mass + 1e-5)
+  })) + 1e-5
+  D_scaled <- D_mat / atom.scale
   D_sparse <- Matrix::Matrix(t(D_scaled), sparse = TRUE)
   for (d in lasso.mat$study.ID) {
     loc.k <- which(d == lasso.mat$study.ID)
@@ -192,7 +161,7 @@ smesh_design <- function(summary.stat.study, D_mat, w_lg, lasso.mat){
     X_list[[loc.k]] <- kronecker(D_sparse, A_l)
   }
 
-  list(X = as.matrix(do.call(rbind, X_list)), W_hat = W_hat, D_scaled = D_scaled)
+  list(X = as.matrix(do.call(rbind, X_list)), W_hat = W_hat, atom.scale = atom.scale)
 }
 
 ## abess at the given support sizes.  A vector of sizes is solved as one path,
@@ -213,7 +182,9 @@ abess_solve <- function(des, y, support.size){
   )
 }
 
-## Loss, effects and GIC of one abess solution.
+## Loss, effects and GIC of one abess solution.  abess fits the coefficients of
+## the scaled atoms; `mu` returns them on the unscaled atoms, so that the
+## cluster effects are theta = mu %*% D_mat, the fit abess made.
 abess_solution <- function(res_beta, des, D_mat, lasso.mat, tune.type, stage){
   G <- ncol(D_mat)
   M <- nrow(D_mat)
@@ -223,12 +194,12 @@ abess_solution <- function(res_beta, des, D_mat, lasso.mat, tune.type, stage){
 
   B_mat <- matrix(res_beta, nrow = lasso.mat$mu.len, ncol = M,
                   dimnames = list(lasso.mat$nonempty.id, as.character(1:M)))
-  ## See THETA_RESCALE: abess fitted B_mat on the scaled atoms.
-  theta_mat <- B_mat %*% (if (THETA_RESCALE) des$D_scaled else D_mat)
+  B_mat <- sweep(B_mat, 2, des$atom.scale, "/")
+  theta_mat <- B_mat %*% D_mat
 
   df <- sum(res_beta != 0) + if (stage == "1") (G - 1) else 0
   ic <- ic_value(df, length(res_beta), lasso.mat$N, tune.type)
-  list(theta_mat = theta_mat, mu = B_mat, res_beta = res_beta, q_loss = q_loss, ic = ic, GIC = gic_value(q_loss, ic, G))
+  list(theta_mat = theta_mat, mu = B_mat, res_beta = res_beta, q_loss = q_loss, ic = ic, GIC = gic_value(q_loss, ic))
 }
 
 ## One sparse M step at one support size.  Used inside the EM iterations.
@@ -256,7 +227,7 @@ abess_path <- function(summary.stat.study, D_mat, w_lg, lasso.mat, s.max, tune.t
   resid <- as.vector(lasso.mat$Y.enlarge) - des$X %*% beta
   q_loss <- colSums(des$W_hat * resid^2) / lasso.mat$N
   df <- colSums(beta != 0) + if (stage == "1") (ncol(D_mat) - 1) else 0
-  gic <- gic_value(q_loss, ic_value(df, nrow(beta), lasso.mat$N, tune.type), ncol(D_mat))
+  gic <- gic_value(q_loss, ic_value(df, nrow(beta), lasso.mat$N, tune.type))
   names(gic) <- sizes
 
   list(gic = gic,
@@ -276,23 +247,19 @@ abess_path <- function(summary.stat.study, D_mat, w_lg, lasso.mat, s.max, tune.t
 #  dynamic program over features gives the smallest total loss at every total
 #  support size.
 
-## Precisions and weighted estimates, features x contexts.  `diagonal` is FALSE if
-## any covariance has an off-diagonal entry; the exact solver is then not used.
+## Precisions and weighted estimates, features x contexts.
 exact_prepare <- function(summary.stat.study, lasso.mat){
   feat <- lasso.mat$nonempty.id
   ctx <- lasso.mat$study.ID
   prec <- matrix(0, length(feat), length(ctx), dimnames = list(feat, ctx))
   y <- prec
-  diagonal <- TRUE
   for (d in ctx) {
-    v <- summary.stat.study[[d]]$cov
     id <- names(summary.stat.study[[d]]$est)
-    if (any(v[row(v) != col(v)] != 0)) diagonal <- FALSE
-    prec[id, d] <- 1 / diag(v)
+    prec[id, d] <- 1 / diag(summary.stat.study[[d]]$cov)
     y[id, d] <- summary.stat.study[[d]]$est
   }
   list(prec = prec, py = prec * y, py2 = prec * y^2, N = lasso.mat$N,
-       feat = feat, ctx = ctx, diagonal = diagonal)
+       feat = feat, ctx = ctx)
 }
 
 exact_moments <- function(ex, w_lg){
@@ -384,7 +351,7 @@ exact_stage1 <- function(ex, w_lg, G, s.max, tune.type, n.par){
 
   dp <- exact_dp(rss, s.max)
   sizes <- seq_along(dp$rss) - 1
-  gic <- gic_value(dp$rss / ex$N, ic_value(sizes + (G - 1), n.par, ex$N, tune.type), G)
+  gic <- gic_value(dp$rss / ex$N, ic_value(sizes + (G - 1), n.par, ex$N, tune.type))
   names(gic) <- sizes
 
   build <- function(s){
@@ -409,7 +376,7 @@ exact_stage1 <- function(ex, w_lg, G, s.max, tune.type, n.par){
     }
     q_loss <- dp$rss[s + 1] / ex$N
     ic <- ic_value(s + (G - 1), n.par, ex$N, tune.type)
-    list(theta_mat = theta, mu = B, q_loss = q_loss, ic = ic, GIC = gic_value(q_loss, ic, G))
+    list(theta_mat = theta, mu = B, q_loss = q_loss, ic = ic, GIC = gic_value(q_loss, ic))
   }
 
   list(gic = gic, build = build)
@@ -464,7 +431,7 @@ exact_stage2 <- function(ex, w_lg, D_mat, s.cap, tune.type, n.par){
   dp <- exact_dp(rss, s.cap)
   sizes <- seq_along(dp$rss) - 1
   ic <- ic_value(sizes, n.par, ex$N, tune.type)
-  gic <- gic_value(dp$rss / ex$N, ic, G)
+  gic <- gic_value(dp$rss / ex$N, ic)
   s.best <- sizes[which.min(gic)]
 
   alloc <- exact_allocation(dp, s.best)
@@ -482,13 +449,9 @@ exact_stage2 <- function(ex, w_lg, D_mat, s.cap, tune.type, n.par){
 }
 
 ## Stage 1 fit with the assignment `w_lg` held fixed, at every support size
-## 0..s.max: exact when possible, otherwise one abess path.
-stage1_hard_fit <- function(summary.stat.study, D_mat, w_lg, lasso.mat, s.max, tune.type, G, ex){
-  if (EXACT_REFINE && ex$diagonal) {
-    exact_stage1(ex, w_lg, G, s.max, tune.type, lasso.mat$n.coef)
-  } else {
-    abess_path(summary.stat.study, D_mat, w_lg, lasso.mat, s.max, tune.type, stage = "1")
-  }
+## 0..s.max.
+stage1_hard_fit <- function(w_lg, lasso.mat, s.max, tune.type, G, ex){
+  exact_stage1(ex, w_lg, G, s.max, tune.type, lasso.mat$n.coef)
 }
 
 ## Support sizes whose GIC is kept per candidate clustering in the diagnostics.
@@ -498,15 +461,15 @@ gic_path_window <- function(s.best, s.top){
 }
 
 ## Last step of stage 1.  `visited` holds the random starts of every sparsity level
-## the golden-section search evaluated.  Each distinct clustering that converged
-## starts reached at any visited level is refitted with its assignment held fixed
-## at every support size 0..s.top, and the clustering and support size with the
-## smallest GIC are reported.  The GIC at the end of an EM run is not used for this
-## comparison: the same clustering can end its EM run at a much worse GIC than a
-## fit of that clustering reaches.
+## the golden-section search evaluated.  Each distinct clustering with G nonempty
+## clusters that converged starts reached at any visited level is refitted with
+## its assignment held fixed at every support size 0..s.top, and the clustering
+## and support size with the smallest GIC are reported.  The GIC at the end of an
+## EM run is not used for this comparison: the same clustering can end its EM run
+## at a much worse GIC than a fit of that clustering reaches.  If no start reached
+## a clustering with G nonempty clusters, the GIC is Inf and no fit is returned.
 full_search_stage1 <- function(visited,
                                summary.stat.study,
-                               D_mat,
                                lasso.mat,
                                s.top,
                                tune.type,
@@ -545,9 +508,7 @@ full_search_stage1 <- function(visited,
     w_lg
   }
   hard_fit <- function(cl){
-    stage1_hard_fit(summary.stat.study = summary.stat.study,
-                    D_mat = D_mat,
-                    w_lg = assignment(cl),
+    stage1_hard_fit(w_lg = assignment(cl),
                     lasso.mat = lasso.mat,
                     s.max = s.top,
                     tune.type = tune.type,
@@ -557,9 +518,14 @@ full_search_stage1 <- function(visited,
 
   found <- unlist(lapply(visited, function(v){ v$cluster_list[v$eligible] }),
                   recursive = FALSE)
+  n.found <- sum(!duplicated(vapply(found, label, "")))
+  found <- found[vapply(found, function(cl){ length(unique(cl)) == G }, TRUE)]
   clusterings <- lapply(found[!duplicated(vapply(found, label, ""))], canonical)
   if(verbose){
     message("      [full search] ", length(clusterings), " clusterings over s = 0-", s.top)
+  }
+  if (!length(clusterings)) {
+    return(list(gic = Inf, n_clusterings = 0L, n_clusterings_empty = n.found))
   }
 
   ## GIC of every clustering at every support size; only the GIC is kept.
@@ -609,6 +575,7 @@ full_search_stage1 <- function(visited,
               s_start = s.best,
               s_range = c(0, s.top),
               n_clusterings = length(clusterings),
+              n_clusterings_empty = n.found - length(clusterings),
               candidates = candidates,
               starts = starts))
 }
@@ -627,26 +594,15 @@ meta_stage1 <- function(summary.stat.study,
   study.ID <- names(summary.stat.study)
   L <- length(study.ID)
 
-  ## Stage-1 atom dictionary: one atom per cluster plus one all-cluster-shared
-  ## atom.  This must match the D_mat that smesh.summary() passed to
-  ## get_lasso_pre() when it built `lasso.mat`, or byabess_cluster() will index the
-  ## design matrix with the wrong number of atoms.
-  ## At G > 1 the dictionary is one atom per cluster plus one shared atom.  At
-  ## G = 1 those two collapse to the same column, so a single atom is used
-  ## instead - which is also what get_lasso_pre() builds in its G == 1 branch.
+  ## Stage 1 atoms: one per cluster plus one shared by all clusters; a single
+  ## atom at G = 1.  The same dictionary as the one `lasso.mat` was built with.
   D_mat <- if (G == 1) matrix(1, 1, 1) else rbind(diag(G), rep(1, G))
 
   ## Precisions and weighted estimates for the exact fixed-assignment fits.
   ex <- exact_prepare(summary.stat.study, lasso.mat)
 
-  ## Progress reporting.  Each sparsity level runs nstart random starts of an EM loop,
-  ## which is far too many lines to print one by one.  The counter is therefore
-  ## rewritten in place with a carriage return, so a whole sparsity level
-  ## occupies a single live line; when the level finishes that line is cleared
-  ## and one permanent line is committed.
-  ##
-  ## Padded to a fixed width and cleared with spaces rather than an ANSI escape,
-  ## so a redirected log picks up no control codes beyond the "\r" itself.
+  ## Progress: one line per support size, rewritten in place while its random
+  ## starts run.
   PROG_W    <- 56
   prog_line <- function(s, sd, nstart, shift) {
     formatC(sprintf("      [s = %s | restart %d/%d] pi shift %s",
@@ -657,7 +613,7 @@ meta_stage1 <- function(summary.stat.study,
     cat("\r", strrep(" ", PROG_W), "\r", sep = "", file = stderr())
   }
 
-  ## Start to tune
+  ## Golden-section search over the support size.
   loop.search <- TRUE
   if(G == 1){
     search.vec <- round( lasso.mat$n.coef * c(1, 2 / (1 + sqrt(5)), 1 - 2 / (1 + sqrt(5)), 0) / 2 )
@@ -686,9 +642,9 @@ meta_stage1 <- function(summary.stat.study,
         for(sd in 1:nstart){
           s.lambda.local <- s.lambda
 
-          ## Random initial cluster
+          ## Random initial assignment in which every cluster holds a context.
           set.seed(sd)
-          tune.deltas <- sample(1:G, size = L, replace = TRUE)
+          tune.deltas <- sample(c(seq_len(G), sample.int(G, L - G, replace = TRUE)))
           names(tune.deltas) <- study.ID
 
           ## initial matrix
@@ -716,11 +672,12 @@ meta_stage1 <- function(summary.stat.study,
           }
           colnames(mu_g) <- names(pi_g) <- as.character(1:G)
 
-          loops <- TRUE
-          loop.count <- 0
+          iter <- 0
           converged <- FALSE
 
-          while (loops) {
+          repeat {
+            iter <- iter + 1
+
             ## E step
             log_dens <- matrix(
               NA, nrow = L, ncol = G,
@@ -739,8 +696,7 @@ meta_stage1 <- function(summary.stat.study,
               }
             }
 
-            ## apply() returns a bare vector when G == 1, so t() would give a
-            ## 1 x L matrix instead of L x G.  Rebuild the shape explicitly.
+            ## apply() returns a bare vector when G == 1, so the shape is rebuilt.
             w_raw <- apply(log_dens, 1, function(d) {
               log_weighted_normalize(log_vals = d, weights = pi_g)
             })
@@ -759,36 +715,28 @@ meta_stage1 <- function(summary.stat.study,
               stage = "1"
             )
 
-            ## theta_mat is B_mat %*% D_mat: the cluster-level effects
-            ## (features x G).  `mu` from byabess_cluster() is the basis coefficient
-            ## matrix (features x M) and is not what the EM step needs.
+            ## Cluster-level effects, features x G.
             mu_h <- s.result$theta_mat
 
-            ## `sd` indexes the random start (a different random initial cluster
-            ## assignment); `loop.count` counts EM iterations within it.
+            ## Convergence: change in the mixing proportions at most `tol`, within
+            ## NMAX iterations.
             pi.shift <- sqrt(sum((pi_h - pi_g)^2, na.rm = TRUE))
             if (verbose) {
               cat("\r", prog_line(s.lambda.local, sd, nstart, pi.shift),
                   sep = "", file = stderr())
             }
+            pi_g <- pi_h
+            mu_g <- mu_h
             if (pi.shift <= tol) {
-              #if (sum(s.result$res_beta != 0) == s.lambda.local) {
-              loops <- FALSE
               converged <- TRUE
-              pi_g <- pi_h
-              mu_g <- mu_h
-            } else if (loop.count > NMAX) {
+              break
+            }
+            if (iter >= NMAX) {
               warning(sprintf(
-                "EM algorithm doesn't converge with given tolerance in s = %s.",
+                "The EM algorithm did not converge within NMAX iterations at s = %s.",
                 s.lambda.local
               ))
-              loops <- FALSE
-              pi_g <- pi_h
-              mu_g <- mu_h
-            } else {
-              pi_g <- pi_h
-              mu_g <- mu_h
-              loop.count <- loop.count + 1
+              break
             }
           }
 
@@ -804,30 +752,28 @@ meta_stage1 <- function(summary.stat.study,
           message(prog_line(s.lambda.local, nstart, nstart, pi.shift))
         }
 
-        ## The reported partition is the best converged start: the one whose EM
-        ## reached the smallest GIC at this (G, s).  Random starts guard against
-        ## local optima but are NOT averaged into the estimator.
+        ## Converged starts are eligible; if no start converged at this support
+        ## size, all starts are, with a warning.
         eligible <- which(restart_converged %in% TRUE)
         if (!length(eligible)) {
-          ## No start met `tol` at this sparsity level; fall back to the best of
-          ## the unconverged ones rather than failing, and say so.
           eligible <- seq_len(nstart)
           warning(sprintf(
-            "No random start converged at s = %s; the smallest GIC among the unconverged starts is used.",
+            "No random start converged at s = %s; the unconverged starts are used.",
             s.lambda))
         }
-        best_start <- eligible[which.min(restart_gic[eligible])]
         visited[[length(visited) + 1]] <- list(s = s.lambda,
                                                cluster_list = cluster_list,
                                                restart_gic = restart_gic,
                                                restart_converged = restart_converged,
                                                eligible = eligible)
 
-        #=== Search best model by sequence ===#
+        ## The eligible start with the smallest GIC, among those whose clustering
+        ## has G nonempty clusters when there are any.
+        full <- eligible[vapply(cluster_list[eligible], function(cl){ length(unique(cl)) == G }, TRUE)]
+        pool <- if (length(full)) full else eligible
+        best_start <- pool[which.min(restart_gic[pool])]
         tune.deltas <- cluster_list[[best_start]]
 
-        ## Same shape guard as above.  Width is G, not max(tune.deltas): cutree()
-        ## returns labels 1..G so they agree, but G cannot silently under-count.
         w_raw <- sapply(tune.deltas, function(d){
           dd <- rep(0, G)
           dd[d] <- 1
@@ -839,9 +785,7 @@ meta_stage1 <- function(summary.stat.study,
         ## GIC of the best start's clustering at this support size, with its
         ## assignment held fixed.  This is the value the golden-section search
         ## compares across support sizes.
-        hf <- stage1_hard_fit(summary.stat.study = summary.stat.study,
-                              D_mat = D_mat,
-                              w_lg = w_lg,
+        hf <- stage1_hard_fit(w_lg = w_lg,
                               lasso.mat = lasso.mat,
                               s.max = s.lambda,
                               tune.type = tune.type,
@@ -850,12 +794,11 @@ meta_stage1 <- function(summary.stat.study,
         s.result <- list(GIC = unname(hf$gic[length(hf$gic)]))
       }
 
-      ####
       ct <- which(search.vec == s.lambda)
       gic_sort[ct] <- s.result$GIC
     }
 
-    ## gsection
+    ## Golden-section step.
     min.gic.id <- which.min(gic_sort)[1]
     if(min.gic.id == 1 | min.gic.id == 2){
       if(abs(search.vec[1] - search.vec[2]) <= 2){
@@ -882,7 +825,6 @@ meta_stage1 <- function(summary.stat.study,
 
   return(full_search_stage1(visited = visited,
                             summary.stat.study = summary.stat.study,
-                            D_mat = D_mat,
                             lasso.mat = lasso.mat,
                             s.top = s.top,
                             tune.type = tune.type,
@@ -891,13 +833,9 @@ meta_stage1 <- function(summary.stat.study,
                             ex = ex))
 }
 
-## Stage 2: the cluster assignment from stage 1 is held fixed (w_lg is a hard
-## 0/1 membership matrix), so there is no EM loop here - only the choice of
-## sharing patterns on the 2^G - 1 subset basis, at every support size
-## 0..s_start in one pass.  That is why this function takes no tol/NMAX.
-##
-## `s_start` is the largest support size allowed: the support size stage 1
-## selected, carried over in model_stage1$s_start.
+## Stage 2: with the hard cluster assignment `w_lg` from stage 1 held fixed, the
+## sharing patterns are selected on the 2^G - 1 subset basis at every support
+## size 0..s_start, where s_start is the support size stage 1 selected.
 meta_stage2 <- function(summary.stat.study,
                         lasso.mat,
                         tune.type,
@@ -907,7 +845,7 @@ meta_stage2 <- function(summary.stat.study,
 
   ex <- exact_prepare(summary.stat.study, lasso.mat)
 
-  if (EXACT_REFINE && ex$diagonal && ncol(D_mat) <= EXACT_STAGE2_MAX_G) {
+  if (ncol(D_mat) <= EXACT_STAGE2_MAX_G) {
     s.result <- exact_stage2(ex = ex,
                              w_lg = w_lg,
                              D_mat = D_mat,
@@ -937,6 +875,8 @@ meta_stage2 <- function(summary.stat.study,
               s.lambda = s.best,
               s_range = c(0, s_start)))
 }
+
+## Log density of a normal distribution with diagonal covariance.
 mvn_density <- function(x, mu, Sigma) {
   n <- length(mu)
   centered <- x - mu
@@ -962,11 +902,11 @@ log_weighted_normalize <- function(log_vals, weights) {
   return(normalized_weights)
 }
 
-## Memory guard for the second stage.  Its design is dense, with G rows per
-## context-feature estimate and one column per (nonempty cluster subset, feature),
-## so it grows as G 2^G.  The working memory is taken as three times the design
-## (the design plus the copies made while it is built and fitted); the fit stops
-## before allocation when that exceeds getOption("miMeta.max.stage2.gb", 8) GB.
+## Memory guard for Stage 2 solved by abess (G > EXACT_STAGE2_MAX_G).  Its design
+## is dense, with G rows per context-feature estimate and one column per
+## (nonempty cluster subset, feature), so it grows as G 2^G.  The working memory
+## is taken as three times the design; the fit stops before allocation when that
+## exceeds getOption("miMeta.max.stage2.gb", 8) GB.
 check_stage2_memory <- function(summary.stat.study, G) {
   max.gb <- getOption("miMeta.max.stage2.gb", 8)
   if (!is.numeric(max.gb) || length(max.gb) != 1 || is.na(max.gb) || max.gb <= 0) {
@@ -993,9 +933,7 @@ check_stage2_memory <- function(summary.stat.study, G) {
 ## those atoms:
 ##   theta_k = D_S' (D_S A_k D_S')^+ D_S c_k,
 ##   A_k = diag(sum_l w_lg / v_lk),   c_k = sum_l w_lg beta_lk / v_lk,
-## with W the hard context-by-cluster membership.  This is the fit the selection
-## step makes on its own support once the atom scaling byabess_cluster() uses
-## is undone, so it carries no shrinkage.
+## with W the hard context-by-cluster membership.
 refit_effects <- function(summary.stat.study, W, B, D_mat) {
   ctx <- rownames(W)
   feat <- rownames(B)

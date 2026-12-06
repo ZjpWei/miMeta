@@ -70,14 +70,14 @@ can be used for exploratory runs.}
 feature to enter the fit. Default is 1, which keeps every feature that at least one context can
 estimate. Raising it restricts the analysis to features observed more widely.}
 
-\item{G}{The number of context clusters. Default is NULL, in which case G is selected by the
-minimum generalized information criterion (GIC): for each candidate G from 1 to
-\eqn{\min(L - 1, \mathrm{round}(2L/3))}, where \eqn{L} is the number of contexts, the sparse
-association model is first selected with \code{support.ic}, and the G whose selected model has
-the minimum GIC is kept, with ties resolved in favor of the smaller G. The GIC carries a
-parsimony margin of 1\% per cluster, so an additional cluster is kept only when it lowers the
-criterion by more than 1\%; see the Details of \code{\link{smesh.summary}}. If a number is
-supplied, that G is fitted directly; it must be smaller than the number of contexts.}
+\item{G}{The number of context clusters, or a vector of candidate numbers. Every value must be
+smaller than the number of contexts. Default is NULL, in which case the candidates are 1 to
+\eqn{\min(L - 1, \mathrm{round}(2L/3))}, where \eqn{L} is the number of contexts. With more than
+one candidate, the sparse association model is selected with \code{support.ic} at each
+candidate, the candidate whose selected model has the minimum generalized information criterion
+(GIC) is returned, with ties resolved in favor of the smaller G, and
+\code{diagnostics$gic_path} lists the GIC of every candidate. If a single number is supplied,
+that G is fitted directly.}
 
 \item{support.ic}{The information criterion used to select the sparse association model, that
 is, which cluster-level coefficients are nonzero, conditional on a candidate G. Available options
@@ -85,9 +85,11 @@ are "BIC", "HBIC", "KBIC" and "EBIC". Default is "BIC". Selection of G is perfor
 GIC procedure described under \code{G}; the penalty in that GIC is also computed with
 \code{support.ic}.}
 
-\item{tol}{Convergence tolerance for the mixture fit. Default is 1e-3.}
+\item{tol}{Convergence tolerance of the EM algorithm: a random start stops when the Euclidean
+norm of the change in the mixing proportions between iterations is at most \code{tol}. Default
+is 1e-3.}
 
-\item{NMAX}{The maximum number of iterations in the mixture fit. Default is 30.}
+\item{NMAX}{The maximum number of EM iterations of a random start. Default is 30.}
 
 \item{nstart}{The number of random initializations of the context clustering. Default is 20.
 SMESH uses multiple random starts to reduce sensitivity to local optima; see the Details of
@@ -147,13 +149,10 @@ contains the following components:
   }
 
   \item{\code{gic}}{
-  The generalized information criterion for the reported SMESH fit. When
-  \code{G} is supplied by the user, this is the GIC for that fitted cluster
-  resolution. When \code{G = NULL}, it is the GIC associated with the
-  selected number of clusters. The value includes the parsimony margin for
-  the number of clusters,
-  \eqn{(\mathrm{loss} + \mathrm{penalty}) / 0.99^{G - 1}}{(loss + penalty) / 0.99^(G - 1)};
-  see the Details of \code{\link{smesh.summary}}.
+  The generalized information criterion of the reported SMESH fit at its
+  number of clusters: the weighted least-squares loss plus the complexity
+  penalty of \code{support.ic}, which counts the nonzero coefficients and the
+  \eqn{G - 1} mixing proportions.
   }
 
   \item{\code{diagnostics}}{
@@ -183,8 +182,12 @@ contains the following components:
     in Stage 1, and the support size selected.
     }
     \item{\code{n_clusterings}}{
-    The number of distinct clusterings, reached by converged starts,
-    that were compared at the end of Stage 1.
+    The number of distinct clusterings with \code{G} nonempty clusters,
+    reached by converged starts, that were compared at the end of Stage 1.
+    }
+    \item{\code{n_clusterings_empty}}{
+    The number of distinct clusterings reached by converged starts in which a
+    cluster held no context; they are not compared.
     }
     \item{\code{candidates}}{
     A list describing every clustering compared, best first: \code{gic},
@@ -202,21 +205,15 @@ contains the following components:
     the cluster labels of the contexts in their input order).
     }
     \item{\code{s_range_stage2}, \code{s_selected_stage2}}{
-    With more than two clusters, the range of support sizes compared in
-    Stage 2 and the support size selected; \code{NULL} otherwise.
-    }
-    \item{\code{solver}}{
-    The fixed settings of the solver that produced the fit: its
-    \code{version}, the swap size of the abess search (\code{abess_cmax}),
-    whether fits with a fixed assignment were solved exactly
-    (\code{exact_refine}, and \code{exact_stage2} for Stage 2), and the
-    parsimony margin per cluster in the GIC (\code{g_margin}).
+    The range of support sizes compared in Stage 2 and the support size
+    selected.
     }
     \item{\code{gic_path}}{
-    When \code{G} is selected automatically, a data frame containing the
-    candidate values of \code{G} that were fitted, their GIC values
-    (including the parsimony margin), and an indicator of the selected
-    model. \code{NULL} when \code{G} is supplied.
+    With more than one candidate \code{G}, a data frame of the candidate
+    values of \code{G} that were fitted, their GIC, and an indicator of the
+    returned model; a candidate at which no random start reached a clustering
+    with \code{G} nonempty clusters has GIC \code{Inf}. \code{NULL} when a
+    single \code{G} is supplied.
     }
   }
   These quantities assess computational behavior across initializations of

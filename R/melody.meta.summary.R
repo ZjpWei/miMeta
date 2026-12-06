@@ -101,7 +101,6 @@ melody.meta.summary <- function(summary.stats,
                                K = K)
 
     quantile_sm <- NULL
-    # delta.median <- NULL
     for(d in study.id.tmp){
       tmp_qt <- quantile(summary.stat.study[[d]]$est, probs = c(0, 1))
       quantile_sm <- rbind(quantile_sm, tmp_qt)
@@ -124,7 +123,6 @@ melody.meta.summary <- function(summary.stats,
                                    NMAX = NMAX,
                                    verbose = verbose)
 
-    # return(meta.analysis)
     if(meta.analysis$boud.hit & is.null(tune.size.sequence) & is.null(tune.size.range)){
       if(tune.path == "gsection"){
         meta.analysis <- meta.analysis(summary.stat.study = summary.stat.study,

@@ -361,14 +361,15 @@ data.frame(
 
 ## Selected number of clusters
 
-With `G = NULL`, the number of clusters is chosen by the minimum
-generalized information criterion (GIC): every candidate `G` from 1 to
-`round(2L/3)`, for `L` contexts, is fitted, and the one with the smallest
-GIC is kept. The GIC carries a parsimony margin of 1% per cluster: it is
-the loss plus the complexity penalty, divided by `0.99^(G - 1)`, so one
-more cluster is kept only when it lowers the criterion by more than 1%.
-The search path shows the GIC at each candidate `G` and which one was
-selected; `gic` is the GIC of the reported model.
+With `G = NULL`, every candidate `G` from 1 to `round(2L/3)`, for `L`
+contexts, is fitted, and the one with the smallest generalized
+information criterion (GIC) is returned; a vector such as `G = 1:4`
+sets the candidates directly. The GIC is the weighted least-squares loss
+plus the complexity penalty, which counts the nonzero coefficients and
+the `G - 1` mixing proportions. The search path shows the GIC at each
+candidate `G` and which one was returned, so the choice can also be
+judged from the shape of the path; `gic` is the GIC of the reported
+model.
 
 ```{r echo=TRUE}
 smesh.model$diagnostics$gic_path
@@ -392,10 +393,11 @@ round(smesh.model$posterior_membership, 3)
 SMESH uses multiple random starts to reduce sensitivity to local optima;
 `nstart` sets how many (20 by default). At each candidate number of
 clusters, the starts are run at the support sizes visited by a
-golden-section search. Every clustering reached by the converged starts
-is then refitted, with its assignment held fixed, at every support size
-of the range, and the reported fit is the clustering and support size
-with the smallest GIC. The diagnostics record how many starts converged,
+golden-section search; each start assigns the contexts at random with
+every cluster used. Every clustering with `G` nonempty clusters reached
+by the converged starts is then refitted, with its assignment held fixed,
+at every support size of the range, and the reported fit is the
+clustering and support size with the smallest GIC. The diagnostics record how many starts converged,
 which one reached the reported clustering, and every clustering that was
 compared (`candidates`). They describe the optimization on these data and
 should not be interpreted as robustness to changes in the observed data.

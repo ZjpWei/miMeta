@@ -43,35 +43,41 @@ selected cluster-level effects without penalization. A signature is all-cluster 
 association is selected as nonzero in every cluster in which it is estimable; the estimated
 effects need not be equal in magnitude across clusters.
 
-With one or two clusters, the Stage 1 basis already represents every nonempty subset of
-clusters. With \eqn{G > 2}, Stage 2 holds the learned clustering fixed and considers all
-\eqn{2^G - 1} nonempty cluster subsets. Because the number of candidate sharing patterns grows
-exponentially with \eqn{G}, the function estimates the required memory before constructing the
-Stage 2 design matrix. By default, it stops if the estimated working memory exceeds 8 GB. The
-limit can be changed, for example, with \code{options(miMeta.max.stage2.gb = 16)}.
+Stage 2 holds the learned clustering fixed and considers all \eqn{2^G - 1} nonempty cluster
+subsets as sharing patterns.
 
 Conditional on each candidate \eqn{G}, the sparse support size, that is, the number of nonzero
 coefficients, is selected using the information criterion specified by \code{support.ic}. SMESH
-runs multiple random starts of an EM algorithm at the support sizes visited by a golden-section
-search. Every distinct clustering reached by the converged starts is then refitted with its
-assignment held fixed, at every support size from zero to the top of the search range, and the
-clustering and support size with the smallest GIC are reported. Because each context supplies
-one standard error per feature, the weighted least-squares loss of such a fit is a sum over
-features, so these fits are solved exactly: the best set of coefficients is found feature by
-feature and a dynamic program allocates the support size across features. With \eqn{G > 2},
-Stage 2 selects the sharing patterns in the same way, at every support size up to the one
-selected in Stage 1; this is exact for \eqn{G \le 4} and uses the abess path for larger
-\eqn{G}.
+runs \code{nstart} random starts of an EM algorithm at the support sizes visited by a
+golden-section search. Each start assigns the contexts to the \eqn{G} clusters at random, with
+every cluster holding at least one context, and stops when the change in the mixing proportions
+between iterations is at most \code{tol} or after \code{NMAX} iterations. Every distinct
+clustering with \eqn{G} nonempty clusters reached by the converged starts (by all starts, with a
+warning, if none converged at a support size) is then refitted with its assignment held fixed,
+at every support size from zero to the top of the search range, and the clustering and support
+size with the smallest GIC are reported. Because each context supplies one standard error per
+feature, the weighted least-squares loss of such a fit is a sum over features, so these fits are
+solved exactly: the best set of coefficients is found feature by feature and a dynamic program
+allocates the support size across features. The posterior membership probabilities are computed
+afterwards from the reported fit; they do not enter the selection. Stage 2 selects the sharing
+patterns in the same way, at every support size up to the one selected in Stage 1; this is
+exact for \eqn{G \le 4} and uses the abess path for larger \eqn{G}.
 
-The GIC of a fit with \eqn{G} clusters carries a parsimony margin for the number of clusters,
-\deqn{\mathrm{GIC}(G) = (\mathrm{loss} + \mathrm{complexity\ penalty}) / 0.99^{G - 1}.}{GIC(G) = (loss + complexity penalty) / 0.99^(G - 1).}
-When \code{G = NULL}, the candidate \eqn{G} with the smallest GIC is retained, so a model with
-one more cluster is preferred only if it lowers the unadjusted criterion by more than 1\%. For a
-given \eqn{G} the margin is a constant factor: it changes neither the clustering nor the support
-size nor the effects of that fit. Every GIC the function reports is on this scale.
+The GIC of a fit is the weighted least-squares loss plus the complexity penalty of
+\code{support.ic}, which counts the nonzero coefficients and the \eqn{G - 1} mixing
+proportions. With several candidate values of \code{G}, every candidate is fitted, the one with
+the smallest GIC is returned (ties go to the smaller \eqn{G}), and
+\code{diagnostics$gic_path} lists the GIC of every candidate, for example to choose \eqn{G} from
+the shape of the path. A candidate at which no random start reached a clustering with \eqn{G}
+nonempty clusters has an infinite GIC and is not selected.
 
-The restart information stored in \code{diagnostics} describes computational behavior across
-initializations.
+With \eqn{G > 4}, the Stage 2 design matrix grows exponentially with \eqn{G}, so the function
+estimates its memory before constructing it and stops if the estimated working memory exceeds
+8 GB. The limit can be changed, for example, with \code{options(miMeta.max.stage2.gb = 16)}.
+
+The random starts are seeded \code{1, ..., nstart}, so a fit is reproducible; the random number
+stream of the session is left as it was before the call. The restart information stored in
+\code{diagnostics} describes computational behavior across initializations.
 }
 \examples{
 \donttest{
@@ -99,8 +105,8 @@ summary.stats <- PALM::palm.get.summary(null.obj = null.obj,
                                         correct = "tune")
 
 ########## Structure-learning meta-analysis ##########
-## G = 2 keeps the example quick; with the default G = NULL, G is selected by
-## the minimum GIC.
+## G = 2 keeps the example quick; with the default G = NULL, every candidate G
+## is fitted and the one with the minimum GIC is returned.
 fit <- smesh.summary(summary.stats = summary.stats, G = 2)
 fit$disease$context_assignments
 head(fit$disease$effects)

@@ -14,16 +14,16 @@ CRC_meta <- CRC_data$CRC_meta
 
 ## ----echo=TRUE, message=TRUE, warning=FALSE-----------------------------------
 # Prepare input data
-rel.abd <- list()
+feature.counts <- list()
 covariate.interest <- list()
 for(d in c("FR-CRC", "DE-CRC")){
-  rel.abd[[d]] <- CRC_abd[CRC_meta$Sample_ID[CRC_meta$Study == d],]
+  feature.counts[[d]] <- CRC_abd[CRC_meta$Sample_ID[CRC_meta$Study == d],]
   disease <- as.numeric(CRC_meta$Group[CRC_meta$Study == d] == "CRC")
   names(disease) <- CRC_meta$Sample_ID[CRC_meta$Study == d]
   covariate.interest[[d]] <- data.frame(disease = disease)
 }
 
-meta.result <- melody(rel.abd = rel.abd, covariate.interest = covariate.interest, 
+meta.result <- melody(feature.counts = feature.counts, covariate.interest = covariate.interest, 
                       ref = "Coprococcus catus [ref_mOTU_v2_4874]", verbose = TRUE)
 
 ## -----------------------------------------------------------------------------
@@ -31,11 +31,11 @@ head(data.frame(coef = meta.result$disease$coef), n = 20)
 
 ## ----echo=TRUE, message=FALSE, warning=FALSE----------------------------------
 # Generate summary statistics for each study
-null.obj.FR <- melody.null.model(rel.abd = rel.abd["FR-CRC"], ref = "Coprococcus catus [ref_mOTU_v2_4874]")
+null.obj.FR <- melody.null.model(feature.counts = feature.counts["FR-CRC"], ref = "Coprococcus catus [ref_mOTU_v2_4874]")
 summary.stats.FR <- melody.get.summary(null.obj = null.obj.FR,
                                        covariate.interest = covariate.interest["FR-CRC"])
 
-null.obj.DE <- melody.null.model(rel.abd = rel.abd["DE-CRC"], ref = "Coprococcus catus [ref_mOTU_v2_4874]")
+null.obj.DE <- melody.null.model(feature.counts = feature.counts["DE-CRC"], ref = "Coprococcus catus [ref_mOTU_v2_4874]")
 summary.stats.DE <- melody.get.summary(null.obj = null.obj.DE,
                                        covariate.interest = covariate.interest["DE-CRC"])
 
@@ -59,7 +59,7 @@ for(d in names(otu_data_lst)){
 }
 
 # Get null model
-null.obj <- melody.null.model(rel.abd = otu_data_lst, covariate.adjust = covariates_adjust_lst)
+null.obj <- melody.null.model(feature.counts = otu_data_lst, covariate.adjust = covariates_adjust_lst)
 
 # Get summary statistics
 summary.stats <- melody.get.summary(null.obj = null.obj, covariate.interest = cmpd_data_lst, cluster = cluster_data_lst)

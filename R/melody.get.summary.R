@@ -94,7 +94,7 @@ melody.get.summary <- function(null.obj,
       stop("The sample size of covariate.interest is not correct, please check the input data.")
     }else{
       if(length(null.obj[[d]]$rm.sample.idx) > 0){
-        covariate.interest[[d]] <- covariate.interest[[d]] %>% dplyr::slice(-null.obj[[d]]$rm.sample.idx)
+        covariate.interest[[d]] <- covariate.interest[[d]][-null.obj[[d]]$rm.sample.idx, , drop = FALSE]
       }
       rownames(covariate.interest[[d]]) <- names(null.obj[[d]]$N)
     }

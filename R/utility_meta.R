@@ -553,8 +553,6 @@ search.subset.s <- function(summary.stat.study,
   }
 
   while(loop){
-    # search.loc.tmp <- search.loc
-    # GIC.result.tmp <- GIC.result
     for(l in 1:L){
       if(max(abs(search.loc - search.loc.tmp)) >= 1e-3){
         tmp.search <- search.ref.loc(summary.stat.study = summary.stat.study,
@@ -976,73 +974,3 @@ search.ref.loc.gsec <- function(summary.stat.study,
   }
   return(list(study.min = s.new.prop, study.min.GIC = s.new.GIC, result = s.new.result))
 }
-
-# # Utility function
-# search.subset.s <- function(summary.stat.study,
-#                             lasso.mat,
-#                             L,
-#                             quantile_sm,
-#                             s.size,
-#                             tmp.result,
-#                             search.loc,
-#                             GIC.result,
-#                             initial.range,
-#                             tune.type,
-#                             tol,
-#                             verbose){
-#   loop <- TRUE
-#   loop.time <- 0
-#   if(is.null(tmp.result)){
-#     for(l in 1:L){
-#       tmp.search <- search.ref.loc(summary.stat.study = summary.stat.study,
-#                                    lasso.mat = lasso.mat,
-#                                    study.l = l,
-#                                    quantile_sm = quantile_sm,
-#                                    search.prop = search.loc,
-#                                    lambda = s.size,
-#                                    result = tmp.result,
-#                                    initial.range = initial.range,
-#                                    tune.type = tune.type,
-#                                    tol = tol,
-#                                    verbose = verbose)
-#
-#       GIC.result <- tmp.search$study.min.GIC
-#       tmp.result <- tmp.search$result
-#       search.loc <- tmp.search$study.min
-#     }
-#   }
-#   while(loop){
-#     search.loc.tmp <- search.loc
-#     GIC.result.tmp <- GIC.result
-#     for(l in 1:L){
-#       tmp.search <- search.ref.loc(summary.stat.study = summary.stat.study,
-#                                    lasso.mat = lasso.mat,
-#                                    study.l = l,
-#                                    quantile_sm = quantile_sm,
-#                                    search.prop = search.loc.tmp,
-#                                    lambda = s.size,
-#                                    result = tmp.result,
-#                                    initial.range = initial.range,
-#                                    tune.type = tune.type,
-#                                    tol = tol,
-#                                    verbose = verbose)
-#       if(tmp.search$study.min.GIC < GIC.result.tmp){
-#         search.loc.tmp <- tmp.search$study.min
-#         GIC.result.tmp <- tmp.search$study.min.GIC
-#         tmp.result <- tmp.search$result
-#       }
-#     }
-#     loop.time <- loop.time + 1
-#     # cat(paste0("loop time ", loop.time, ":", paste0(search.loc - search.loc.tmp, collapse = ","), ".\n"))
-#     search.loc <- search.loc.tmp
-#     if(abs(GIC.result - GIC.result.tmp) <= tol){
-#       loop <- FALSE
-#     }else if(loop.time >= 100){
-#       loop <- FALSE
-#       warning(paste0("Loop over 100 times for searching best subset of ", s, ".\n"))
-#     }else{
-#       GIC.result <- GIC.result.tmp
-#     }
-#   }
-#   return(list(tmp.result = tmp.result, GIC.result = GIC.result, search.loc = search.loc))
-# }
