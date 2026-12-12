@@ -23,7 +23,8 @@
   information criterion (GIC) is returned; `diagnostics$gic_path` lists the GIC of every
   candidate, so that `G` can also be chosen from the shape of the path. The GIC of a fit is the
   weighted least-squares loss plus the complexity penalty of `support.ic`, which counts the
-  nonzero coefficients and the `G - 1` mixing proportions.
+  nonzero coefficients and the `G - 1` mixing proportions. `support.ic` is `"EBIC"` by default
+  (the extended BIC of Chen and Chen, 2008); `"BIC"`, `"HBIC"` and `"KBIC"` are also available.
 
 * **Fitting.** The clustering is fitted by an EM algorithm from `nstart = 20` random starts,
   seeded `1, ..., nstart`; each start assigns the contexts to the `G` clusters at random with every

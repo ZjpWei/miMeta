@@ -7,7 +7,7 @@
 smesh.summary(
   summary.stats,
   G = NULL,
-  support.ic = c("BIC", "HBIC", "KBIC", "EBIC"),
+  support.ic = c("EBIC", "BIC", "HBIC", "KBIC"),
   tol = 0.001,
   NMAX = 30,
   nstart = 20,

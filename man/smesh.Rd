@@ -15,7 +15,7 @@ smesh(
   correct = c("tune", "median"),
   min.context = 1,
   G = NULL,
-  support.ic = c("BIC", "HBIC", "KBIC", "EBIC"),
+  support.ic = c("EBIC", "BIC", "HBIC", "KBIC"),
   tol = 0.001,
   NMAX = 30,
   nstart = 20,
@@ -81,9 +81,11 @@ that G is fitted directly.}
 
 \item{support.ic}{The information criterion used to select the sparse association model, that
 is, which cluster-level coefficients are nonzero, conditional on a candidate G. Available options
-are "BIC", "HBIC", "KBIC" and "EBIC". Default is "BIC". Selection of G is performed by the outer
-GIC procedure described under \code{G}; the penalty in that GIC is also computed with
-\code{support.ic}.}
+are "EBIC", "BIC", "HBIC" and "KBIC". Default is "EBIC", the extended BIC of Chen and Chen
+(2008) with \eqn{\gamma = 1/2}{gamma = 1/2}: for \eqn{d} nonzero parameters out of \eqn{P}, it
+adds \eqn{\log\binom{P}{d}}{log(choose(P, d))} to the \eqn{d \log N}{d log(N)} penalty of BIC,
+both divided by the number of observations \eqn{N}. Selection of G is performed by the outer GIC procedure described under
+\code{G}; the penalty in that GIC is also computed with \code{support.ic}.}
 
 \item{tol}{Convergence tolerance of the EM algorithm: a random start stops when the Euclidean
 norm of the change in the mixing proportions between iterations is at most \code{tol}. Default

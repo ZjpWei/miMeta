@@ -112,7 +112,7 @@
 #'
 smesh.summary <- function(summary.stats,
                           G = NULL,
-                          support.ic = c("BIC", "HBIC", "KBIC", "EBIC"),
+                          support.ic = c("EBIC", "BIC", "HBIC", "KBIC"),
                           tol = 1e-3,
                           NMAX = 30,
                           nstart = 20,

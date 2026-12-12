@@ -365,8 +365,8 @@ With `G = NULL`, every candidate `G` from 1 to `round(2L/3)`, for `L`
 contexts, is fitted, and the one with the smallest generalized
 information criterion (GIC) is returned; a vector such as `G = 1:4`
 sets the candidates directly. The GIC is the weighted least-squares loss
-plus the complexity penalty, which counts the nonzero coefficients and
-the `G - 1` mixing proportions. The search path shows the GIC at each
+plus the complexity penalty of `support.ic` (EBIC by default), which
+counts the nonzero coefficients and the `G - 1` mixing proportions. The search path shows the GIC at each
 candidate `G` and which one was returned, so the choice can also be
 judged from the shape of the path; `gic` is the GIC of the reported
 model.

@@ -208,7 +208,7 @@ byabess_cluster <- function(summary.stat.study,
                             w_lg,
                             lasso.mat,
                             support.size,
-                            tune.type = c("BIC", "HBIC", "KBIC", "EBIC"),
+                            tune.type = c("EBIC", "BIC", "HBIC", "KBIC"),
                             stage = c("1", "2")){
 
   des <- smesh_design(summary.stat.study, D_mat, w_lg, lasso.mat)
