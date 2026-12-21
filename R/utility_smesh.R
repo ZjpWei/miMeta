@@ -23,9 +23,9 @@
 ## Swap size of the abess splicing search.
 ABESS_CMAX <- 10
 
-## Largest G for which Stage 2 is solved exactly.  The number of candidate sets
-## of sharing patterns per feature grows quickly with G (1,940 at G = 4, about
-## 200,000 at G = 5), so larger G use abess over the whole support path.
+## Largest G for which Stage 2 is solved exactly.  The number of linearly
+## independent sets of sharing patterns per feature grows quickly with G (1,490
+## at G = 4, 137,177 at G = 5), so larger G use abess over the whole support path.
 EXACT_STAGE2_MAX_G <- 4
 
 ## Share of the support range, on each side of the selected support size, whose
