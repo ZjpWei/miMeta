@@ -17,7 +17,7 @@ smesh(
   G = NULL,
   support.ic = c("EBIC", "BIC", "HBIC", "KBIC"),
   tol = 0.001,
-  NMAX = 30,
+  NMAX = 50,
   nstart = 20,
   verbose = FALSE
 )
@@ -87,11 +87,14 @@ adds \eqn{\log\binom{P}{d}}{log(choose(P, d))} to the \eqn{d \log N}{d log(N)} p
 both divided by the number of observations \eqn{N}. Selection of G is performed by the outer GIC procedure described under
 \code{G}; the penalty in that GIC is also computed with \code{support.ic}.}
 
-\item{tol}{Convergence tolerance of the EM algorithm: a random start stops when the Euclidean
-norm of the change in the mixing proportions between iterations is at most \code{tol}. Default
-is 1e-3.}
+\item{tol}{Convergence tolerance of the EM algorithm. From its second iteration on, a random start
+stops when, between iterations, the largest change in the posterior membership probabilities and
+the largest scaled change in the cluster-level coefficients,
+\eqn{|\theta^{new} - \theta^{old}| / (1 + \max(|\theta^{new}|, |\theta^{old}|))}{|theta_new -
+theta_old| / (1 + max(|theta_new|, |theta_old|))}, are both at most \code{tol} and no context
+changes its most probable cluster. Default is 1e-3.}
 
-\item{NMAX}{The maximum number of EM iterations of a random start. Default is 30.}
+\item{NMAX}{The maximum number of EM iterations of a random start. Default is 50.}
 
 \item{nstart}{The number of random initializations of the context clustering. Default is 20.
 SMESH uses multiple random starts to reduce sensitivity to local optima; see the Details of

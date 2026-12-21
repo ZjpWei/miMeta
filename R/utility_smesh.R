@@ -605,8 +605,8 @@ meta_stage1 <- function(summary.stat.study,
   ## starts run.
   PROG_W    <- 56
   prog_line <- function(s, sd, nstart, shift) {
-    formatC(sprintf("      [s = %s | restart %d/%d] pi shift %s",
-                    s, sd, nstart, signif(shift, 3)),
+    formatC(sprintf("      [s = %s | restart %d/%d] EM change %s",
+                    s, sd, nstart, if (is.na(shift)) "-" else signif(shift, 3)),
             width = -PROG_W)
   }
   prog_clear <- function() {
@@ -672,13 +672,9 @@ meta_stage1 <- function(summary.stat.study,
           }
           colnames(mu_g) <- names(pi_g) <- as.character(1:G)
 
-          iter <- 0
-          converged <- FALSE
-
-          repeat {
-            iter <- iter + 1
-
-            ## E step
+          ## E step: posterior membership probabilities of the contexts, contexts x G,
+          ## given cluster-level effects `mu` and mixing proportions `pis`.
+          e_step <- function(mu, pis) {
             log_dens <- matrix(
               NA, nrow = L, ncol = G,
               dimnames = list(colnames(beta_mat), as.character(1:G))
@@ -686,7 +682,7 @@ meta_stage1 <- function(summary.stat.study,
 
             for (g in 1:G) {
               for (d in colnames(beta_mat)) {
-                mu.tmp <- mu_g[!is.na(beta_mat[, d]), g]
+                mu.tmp <- mu[!is.na(beta_mat[, d]), g]
                 mu.tmp[is.na(mu.tmp)] <- 0
                 log_dens[d, g] <- mvn_density(
                   x = beta_mat[!is.na(beta_mat[, d]), d],
@@ -698,10 +694,19 @@ meta_stage1 <- function(summary.stat.study,
 
             ## apply() returns a bare vector when G == 1, so the shape is rebuilt.
             w_raw <- apply(log_dens, 1, function(d) {
-              log_weighted_normalize(log_vals = d, weights = pi_g)
+              log_weighted_normalize(log_vals = d, weights = pis)
             })
-            w_lg <- matrix(w_raw, nrow = L, ncol = G, byrow = TRUE,
-                           dimnames = list(rownames(log_dens), as.character(1:G)))
+            matrix(w_raw, nrow = L, ncol = G, byrow = TRUE,
+                   dimnames = list(rownames(log_dens), as.character(1:G)))
+          }
+
+          iter <- 0
+          converged <- FALSE
+          em.shift <- NA_real_
+          w_lg <- e_step(mu_g, pi_g)
+
+          repeat {
+            iter <- iter + 1
 
             ## M step
             pi_h <- colMeans(w_lg)
@@ -718,16 +723,28 @@ meta_stage1 <- function(summary.stat.study,
             ## Cluster-level effects, features x G.
             mu_h <- s.result$theta_mat
 
-            ## Convergence: change in the mixing proportions at most `tol`, within
-            ## NMAX iterations.
-            pi.shift <- sqrt(sum((pi_h - pi_g)^2, na.rm = TRUE))
+            ## E step with the updated mixing proportions and cluster-level effects.
+            w_h <- e_step(mu_h, pi_h)
+
+            ## Convergence, once two constrained fits exist: the posterior membership
+            ## probabilities and the scaled cluster-level effects change by at most
+            ## `tol`, and no context changes its most probable cluster.
+            stop.em <- FALSE
+            if (iter >= 2) {
+              d.w <- max(abs(w_h - w_lg))
+              d.theta <- max(abs(mu_h - mu_g) / (1 + pmax(abs(mu_h), abs(mu_g))),
+                             na.rm = TRUE)
+              em.shift <- max(d.w, d.theta)
+              stop.em <- d.w <= tol && d.theta <= tol &&
+                all(apply(w_h, 1, which.max) == apply(w_lg, 1, which.max))
+            }
             if (verbose) {
-              cat("\r", prog_line(s.lambda.local, sd, nstart, pi.shift),
+              cat("\r", prog_line(s.lambda.local, sd, nstart, em.shift),
                   sep = "", file = stderr())
             }
             pi_g <- pi_h
             mu_g <- mu_h
-            if (pi.shift <= tol) {
+            if (stop.em) {
               converged <- TRUE
               break
             }
@@ -738,6 +755,7 @@ meta_stage1 <- function(summary.stat.study,
               ))
               break
             }
+            w_lg <- w_h
           }
 
           cluster_list[[sd]] <-   apply(w_lg, 1, which.max)
@@ -749,7 +767,7 @@ meta_stage1 <- function(summary.stat.study,
         ## and commit one permanent line showing where it ended.
         if (verbose) {
           prog_clear()
-          message(prog_line(s.lambda.local, nstart, nstart, pi.shift))
+          message(prog_line(s.lambda.local, nstart, nstart, em.shift))
         }
 
         ## Converged starts are eligible; if no start converged at this support

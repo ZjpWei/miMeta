@@ -28,8 +28,10 @@
 
 * **Fitting.** The clustering is fitted by an EM algorithm from `nstart = 20` random starts,
   seeded `1, ..., nstart`; each start assigns the contexts to the `G` clusters at random with every
-  cluster holding at least one context. A start stops when the change in mixing proportions is at
-  most `tol` or after `NMAX = 30` iterations. Stage 1 collects every distinct clustering with `G`
+  cluster holding at least one context. A start stops when, between iterations, the posterior
+  membership probabilities and the scaled cluster-level coefficients change by at most `tol`
+  (default `1e-3`) and no context changes its most probable cluster, or after `NMAX = 50`
+  iterations. Stage 1 collects every distinct clustering with `G`
   nonempty clusters that converged starts reached at the support sizes visited by a
   golden-section search, refits each with its assignment held fixed at every support size of the
   range, and reports the clustering and support size with the smallest GIC. A candidate `G` at

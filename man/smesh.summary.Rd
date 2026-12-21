@@ -9,7 +9,7 @@ smesh.summary(
   G = NULL,
   support.ic = c("EBIC", "BIC", "HBIC", "KBIC"),
   tol = 0.001,
-  NMAX = 30,
+  NMAX = 50,
   nstart = 20,
   verbose = FALSE
 )
@@ -50,8 +50,9 @@ Conditional on each candidate \eqn{G}, the sparse support size, that is, the num
 coefficients, is selected using the information criterion specified by \code{support.ic}. SMESH
 runs \code{nstart} random starts of an EM algorithm at the support sizes visited by a
 golden-section search. Each start assigns the contexts to the \eqn{G} clusters at random, with
-every cluster holding at least one context, and stops when the change in the mixing proportions
-between iterations is at most \code{tol} or after \code{NMAX} iterations. Every distinct
+every cluster holding at least one context. A start stops when, between iterations, the posterior
+membership probabilities and the scaled cluster-level coefficients change by at most \code{tol}
+and no context changes its most probable cluster, or after \code{NMAX} iterations. Every distinct
 clustering with \eqn{G} nonempty clusters reached by the converged starts (by all starts, with a
 warning, if none converged at a support size) is then refitted with its assignment held fixed,
 at every support size from zero to the top of the search range, and the clustering and support
